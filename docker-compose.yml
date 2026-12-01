@@ -1,0 +1,102 @@
+# One primary + four hot-standby replicas using PostgreSQL streaming replication.
+#
+#   pg-primary  (host 5440)  <- the only node that accepts writes
+#   pg-replica1 (host 5441)  \
+#   pg-replica2 (host 5442)   } read-only copies, each streaming WAL from the primary
+#   pg-replica3 (host 5443)   }
+#   pg-replica4 (host 5444)  /
+
+x-replica-env: &replica-env
+  PRIMARY_HOST: pg-primary
+  REPL_PASSWORD: ${REPL_PASSWORD}
+
+x-replica: &replica
+  image: postgres:16
+  entrypoint: ["bash", "/replica-entrypoint.sh"]
+  restart: unless-stopped
+  depends_on:
+    pg-primary:
+      condition: service_healthy
+
+services:
+  pg-primary:
+    image: postgres:16
+    container_name: pg-primary
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+      REPL_PASSWORD: ${REPL_PASSWORD}
+    command: >
+      postgres
+      -c wal_level=replica
+      -c max_wal_senders=10
+      -c max_replication_slots=10
+      -c wal_keep_size=256MB
+      -c hot_standby=on
+    ports:
+      - "5440:5432"
+    volumes:
+      - primary_data:/var/lib/postgresql/data
+      - ./docker/primary/init-primary.sh:/docker-entrypoint-initdb.d/01-init-primary.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  pg-replica1:
+    <<: *replica
+    container_name: pg-replica1
+    environment:
+      <<: *replica-env
+      SLOT_NAME: replica1_slot
+    ports:
+      - "5441:5432"
+    volumes:
+      - replica1_data:/var/lib/postgresql/data
+      - ./docker/replica/replica-entrypoint.sh:/replica-entrypoint.sh:ro
+
+  pg-replica2:
+    <<: *replica
+    container_name: pg-replica2
+    environment:
+      <<: *replica-env
+      SLOT_NAME: replica2_slot
+    ports:
+      - "5442:5432"
+    volumes:
+      - replica2_data:/var/lib/postgresql/data
+      - ./docker/replica/replica-entrypoint.sh:/replica-entrypoint.sh:ro
+
+  pg-replica3:
+    <<: *replica
+    container_name: pg-replica3
+    environment:
+      <<: *replica-env
+      SLOT_NAME: replica3_slot
+    ports:
+      - "5443:5432"
+    volumes:
+      - replica3_data:/var/lib/postgresql/data
+      - ./docker/replica/replica-entrypoint.sh:/replica-entrypoint.sh:ro
+
+  pg-replica4:
+    <<: *replica
+    container_name: pg-replica4
+    environment:
+      <<: *replica-env
+      SLOT_NAME: replica4_slot
+    ports:
+      - "5444:5432"
+    volumes:
+      - replica4_data:/var/lib/postgresql/data
+      - ./docker/replica/replica-entrypoint.sh:/replica-entrypoint.sh:ro
+
+volumes:
+  primary_data:
+  replica1_data:
+  replica2_data:
+  replica3_data:
+  replica4_data:
