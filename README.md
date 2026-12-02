@@ -1,4 +1,4 @@
-# E-commerce System Design Lab
+# E-commerce System Design
 
 FastAPI + PostgreSQL **primary → 4 streaming replicas**, with application-level read/write splitting.
 Two models (`sellers`, `products`), full CRUD, and the goal of learning how a read-scaled database tier actually works.
